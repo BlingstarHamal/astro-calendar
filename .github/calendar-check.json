@@ -1,0 +1,17 @@
+{
+  "checked_on_kst": "2026-12-18",
+  "holidays_version": "0.111",
+  "holiday_dates": 591,
+  "imo_verified_years": [
+    "2026",
+    "2027"
+  ],
+  "imo_included_years": [
+    "2023",
+    "2024",
+    "2025",
+    "2026",
+    "2027"
+  ],
+  "run_url": "https://github.com/BlingstarHamal/astro-calendar/actions/runs/50275756008"
+}
