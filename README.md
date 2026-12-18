@@ -54,4 +54,5 @@ GET https://api.sunrisesunset.io/json?lat=37.5665&lng=126.9780&timezone=Asia%2FS
 - GitHub Pages가 `main` 브랜치 루트의 [index.html](index.html)을 제공합니다. HTML 한 파일에 화면과 계산 라이브러리가 들어 있습니다. 파일을 내려받아 브라우저에서 열어도 월별 조회에는 인터넷이 필요합니다.
 - [GitHub Actions](https://github.com/BlingstarHamal/astro-calendar/actions/workflows/holidays.yml)가 매주 월요일 오전 4시 17분(한국 시각)에 최신 공휴일 규칙과 올해·내년의 IMO 연감을 확인합니다. 새 연감이 없거나 표 검증에 실패하면 기존 유성우 자료를 유지합니다.
 - 검증된 변경이 있으면 HTML과 [공휴일·유성우 JSON](calendar-data.json)을 함께 갱신하고 공개 페이지와 비교합니다. 내려받은 파일에는 이후 변경이 적용되지 않습니다. 음력 라이브러리와 일월식 자료의 교체는 별도 작업입니다.
+- 매월 첫 점검에서 공개 HTML과 JSON이 저장소 자료와 일치하면 [점검 기록](.github/calendar-check.json)을 남깁니다. 점검일(한국 시각), 공휴일 라이브러리 버전과 날짜 수, 이번에 확인한 IMO 연감 연도와 달력에 포함된 연도, 실행 링크가 담깁니다. 같은 달에는 첫 성공 기록을 유지하고, [지난 기록](https://github.com/BlingstarHamal/astro-calendar/commits/main/.github/calendar-check.json)은 커밋 내역에서 확인할 수 있습니다.
 - [GitHub 예약 실행 정책](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)에 따라 공개 저장소에 60일간 활동이 없으면 예약이 중지될 수 있습니다. 관리자는 Actions에서 **Enable workflow**로 다시 켜고 **Run workflow**로 직접 실행할 수 있습니다.

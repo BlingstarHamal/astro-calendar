@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       holidays: ${{ steps.kr.outputs.holidays }}
+      version: ${{ steps.kr.outputs.version }}
       meteors: ${{ steps.imo.outputs.meteors }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,6 +43,7 @@ jobs:
               data.update({d.isoformat(): name for d, name in kr.items() if d.year == year})
           print(f"holidays {holidays.__version__}: {len(data)} dates")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("version=" + holidays.__version__, file=out)
               print("holidays=" + json.dumps(data, sort_keys=True), file=out)
           PY
 
@@ -59,19 +61,24 @@ jobs:
           HOLIDAYS_JSON: ${{ needs.calculate.outputs.holidays }}
           METEORS_JSON: ${{ needs.calculate.outputs.meteors }}
         run: python3 .github/update_holidays.py
-      - name: 변경된 경우에만 커밋하고 Pages 빌드 요청
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: 달력 자료 커밋 및 푸시
+        id: data
         run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add index.html calendar-data.json
           if git diff --cached --quiet; then
             echo "공휴일 및 유성우 변경 없음"
             exit 0
           fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m '달력 자료 갱신 (공휴일 및 유성우)' -- index.html calendar-data.json
           git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: 변경된 달력 Pages 빌드 요청
+        if: steps.data.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           # GITHUB_TOKEN으로 푸시한 커밋은 브랜치 기반 Pages 빌드를 시작하지 않는다.
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
       - name: 공개 페이지와 배포 파일 비교
@@ -87,5 +94,40 @@ jobs:
             fi
             sleep 12
           done
-          echo "::error::공개 페이지와 index.html이 일치하지 않습니다."
+          echo "::error::공개 페이지 또는 JSON이 배포 파일과 일치하지 않습니다."
           exit 1
+      - name: 월별 점검 기록 생성
+        env:
+          HOLIDAYS_VERSION: ${{ needs.calculate.outputs.version }}
+          METEORS_JSON: ${{ needs.calculate.outputs.meteors }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+
+          today = datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat()
+          path = Path(".github/calendar-check.json")
+          if path.exists() and json.loads(path.read_text())["checked_on_kst"][:7] == today[:7]:
+              print("이번 달 점검 기록이 이미 있습니다.")
+              raise SystemExit(0)
+          feed = json.loads(Path("calendar-data.json").read_text())
+          record = {
+              "checked_on_kst": today,
+              "holidays_version": os.environ["HOLIDAYS_VERSION"],
+              "holiday_dates": len(feed["holidays"]),
+              "imo_verified_years": sorted(json.loads(os.environ["METEORS_JSON"])),
+              "imo_included_years": sorted(feed["meteors"]),
+              "run_url": f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
+          }
+          path.write_text(json.dumps(record, indent=2) + "\n")
+          PY
+      - name: 월별 점검 기록 커밋 및 푸시
+        run: |
+          git add .github/calendar-check.json
+          if git diff --cached --quiet -- .github/calendar-check.json; then
+            exit 0
+          fi
+          git commit -m '월별 달력 자료 점검 결과 기록' -- .github/calendar-check.json
+          git push origin HEAD:main
