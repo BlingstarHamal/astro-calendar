@@ -1997,25 +1997,76 @@ function showPlanets({rows, pairs}) {
     }
 }
 
-function renderEventDetails(field, text) {
+// 화면에 표시할 때만 국가명을 찾는다. API와 편집 중인 관측 설명은 그대로 둔다.
+function eclipseCountryMatcher() {
+    const names = new Map();
+    const aliases = {
+        KR: ['한국', '대한민국', '남한', 'South Korea'], KP: ['북한', 'North Korea'],
+        CN: ['중국', '중국 본토', 'China', 'China mainland'],
+        US: ['미국', '미합중국', 'USA', 'U.S.A.', 'United States of America'],
+        SA: ['사우디', '사우디아라비아', '사우디 아라비아'], AU: ['호주', '오스트레일리아'],
+        GB: ['영국', 'UK'], AE: ['아랍에미리트', 'UAE'], TR: ['튀르키예', '터키', 'Turkey'],
+        ZA: ['남아공', '남아프리카공화국', '남아프리카 공화국'], TW: ['대만', '타이완'],
+        HK: ['홍콩', 'Hong Kong'], MO: ['마카오', 'Macao', 'Macau'], PS: ['팔레스타인'],
+        CD: ['콩고민주공화국', '콩고 민주 공화국'], CG: ['콩고공화국', '콩고 공화국'],
+        DO: ['도미니카공화국'], CF: ['중앙아프리카공화국'], VA: ['바티칸'],
+        IO: ['영국령 인도양 지역', '차고스 제도', 'British Indian Ocean Territory', 'Chagos Archipelago'],
+        SH: ['St. Helena'], GS: ['South Georgia & South Sandwich Islands'],
+        HM: ['Heard Island & McDonald Islands'], TF: ['French Southern and Antarctic Lands'],
+        CI: ['Ivory Coast'], CZ: ['체코', 'Czech Republic'], CQ: ['사크', 'Sark']
+    };
+    const labels = typeof Intl.DisplayNames === 'function'
+        ? ['ko', 'en'].map(lang => new Intl.DisplayNames(lang, {type: 'region', fallback: 'none'}))
+        : [];
+    for (const flag of Object.keys(flagImages)) {
+        const code = [...flag].map(c => String.fromCharCode(c.codePointAt(0) - 0x1F1E6 + 65)).join('');
+        if (code === 'AQ') continue; // 남극 대륙
+        const variants = [...labels.map(label => label.of(code)), ...(aliases[code] || [])];
+        for (const name of variants) {
+            if (!name || name === code || name === '남아프리카') continue;
+            names.set(name.toLowerCase(), flag);
+        }
+    }
+    // 긴 이름 우선. '인도양'은 제외하고 '인도에서'처럼 조사가 붙는 문장은 허용한다.
+    const alternatives = [...names.keys()].sort((a, b) => b.length - a.length)
+        .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const boundary = /(?=(?:에서는|에서도|에서|부터|까지|으로|와|과|은|는|이|가|의|에|도|로|을|를)?(?:$|[^\p{L}\p{N}]))/u;
+    const pattern = new RegExp('(?:(' + flagPattern.source + ')[ \\t]*)?(' + alternatives + ')' +
+        boundary.source + '|' + flagPattern.source, 'giu');
+    return {pattern, names};
+}
+
+let eclipseCountries;
+
+function renderEventDetails(field, text, isEclipse = false) {
     if (text.startsWith('★')) {
         element(field, 'span', 'event-star').setAttribute('aria-hidden', 'true');
         text = text.slice(1);
     }
+    if (isEclipse && !eclipseCountries) eclipseCountries = eclipseCountryMatcher();
+    const pattern = isEclipse ? eclipseCountries.pattern : flagPattern;
+    // 한 설명에서 같은 나라가 다시 나오면 기존 국기 위치를 우선한다.
+    const marked = new Set(text.match(flagPattern));
     let cursor = 0;
-    for (const match of text.matchAll(flagPattern)) {
+    for (const match of text.matchAll(pattern)) {
+        const [token, explicit, name] = match;
+        if (name && !explicit && /[\p{L}\p{N}]$/u.test(text.slice(0, match.index))) continue;
+        const flag = explicit || (name ? eclipseCountries.names.get(name.toLowerCase()) : token);
+        if (name && !explicit && marked.has(flag)) continue;
+        marked.add(flag);
         field.append(text.slice(cursor, match.index));
-        cursor = match.index + match[0].length;
-        const src = flagImages[match[0]];
-        if (!src) continue;
+        cursor = match.index + token.length;
+        const src = flagImages[flag];
+        if (!src) {
+            field.append(name || '');
+            continue;
+        }
         const country = element(field, 'span', 'flag-country');
         const image = element(country, 'img', 'country-flag');
         image.alt = '';
         image.onerror = () => image.remove();
         image.src = src;
-        const name = text.slice(cursor).match(/^[가-힣]+/)?.[0] || '';
-        country.append(name);
-        cursor += name.length;
+        country.append(name || '');
     }
     field.append(text.slice(cursor));
 }
@@ -2108,8 +2159,10 @@ function openModalWithData(day) {
             for (const key of ['time', 'title', 'details']) {
                 const field = document.createElement('span');
                 field.className = 'timeline-' + key;
-                if (key === 'details') renderEventDetails(field, (ev.details || '').replaceAll(' / ', '\n').replace('시각(KST) · ', '시각(KST)\n'));
-                else field.textContent = ev[key];
+                if (key === 'details') {
+                    const text = (ev.details || '').replaceAll(' / ', '\n').replace('시각(KST) · ', '시각(KST)\n');
+                    renderEventDetails(field, text, ev.type === 'eclipse');
+                } else field.textContent = ev[key];
                 (key === 'details' ? item : left).append(field);
             }
             timeline.appendChild(item);
@@ -2341,10 +2394,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const start = new Date(prefix + '-01T00:00:00+09:00');
         const end = new Date(start.getTime() + count * 86400000);
         const events = new Map();
-        function add(date, time, title, details, color, term = '') {
+        function add(date, time, title, details, color, term = '', type = '') {
             if (!date.startsWith(prefix)) return;
             if (!events.has(date)) events.set(date, []);
-            events.get(date).push({time, title, details, color, term});
+            events.get(date).push({time, title, details, color, term, type});
         }
         function event(time, ...args) {
             const stamp = kst(time.date);
@@ -2370,7 +2423,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const location = e.korea_visible == null ? '세계' : (e.korea_visible ? '국내관측' : '해외관측');
             const note = e.global_visible || '국내 관측 여부는 별도 확인이 필요합니다.';
             add(date, e.max_time, e.title + ' (' + location + ')',
-                'NASA 세계 최대식 예측 시각(KST) · ' + note, e.korea_visible ? 'rose' : 'gold');
+                'NASA 세계 최대식 예측 시각(KST) · ' + note, e.korea_visible ? 'rose' : 'gold', '', 'eclipse');
         }
         observations.monthly(start, end, Number(prefix.slice(0, 4)), labels.meteors, event);
         return events;
