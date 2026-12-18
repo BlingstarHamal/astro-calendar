@@ -63,21 +63,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- index.html; then
+          git add index.html calendar-data.json
+          if git diff --cached --quiet; then
             echo "공휴일 및 유성우 변경 없음"
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m '달력 자료 갱신 (공휴일 및 유성우)' -- index.html
+          git commit -m '달력 자료 갱신 (공휴일 및 유성우)' -- index.html calendar-data.json
           git push origin HEAD:main
           # GITHUB_TOKEN으로 푸시한 커밋은 브랜치 기반 Pages 빌드를 시작하지 않는다.
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
       - name: 공개 페이지와 배포 파일 비교
         run: |
           for attempt in {1..20}; do
-            if curl -fsSL --max-time 12 "https://blingstarhamal.github.io/astro-calendar/?check=$GITHUB_RUN_ID-$attempt" -o "$RUNNER_TEMP/live.html" &&
-               cmp -s index.html "$RUNNER_TEMP/live.html"; then
+            base="https://blingstarhamal.github.io/astro-calendar"
+            if curl -fsSL --max-time 10 "$base/?check=$GITHUB_RUN_ID-$attempt" -o "$RUNNER_TEMP/live.html" &&
+               cmp -s index.html "$RUNNER_TEMP/live.html" &&
+               curl -fsSL --max-time 10 "$base/calendar-data.json?check=$GITHUB_RUN_ID-$attempt" -o "$RUNNER_TEMP/data.json" &&
+               cmp -s calendar-data.json "$RUNNER_TEMP/data.json"; then
               echo "공개 페이지 일치"
               exit 0
             fi

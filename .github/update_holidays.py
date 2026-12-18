@@ -30,13 +30,17 @@ def validate(previous, current):
             raise ValueError(f"{holiday} 음력 날짜 확인 필요")
 
 
-def update(html, current, forecasts):
+def read_labels(html):
     marker = '<script id="calendarLabels" type="application/json">'
     if html.count(marker) != 1:
         raise ValueError("calendarLabels 위치 확인 필요")
     start = html.index(marker) + len(marker)
     end = html.index("</script>", start)
-    labels = json.loads(html[start:end])
+    return start, end, json.loads(html[start:end])
+
+
+def update(html, current, forecasts):
+    start, end, labels = read_labels(html)
     previous = labels["holidays"]
     validate(previous, current)
     for year, rows in forecasts.items():
@@ -62,3 +66,7 @@ if __name__ == "__main__":
     updated = update(original, json.loads(os.environ["HOLIDAYS_JSON"]), json.loads(os.environ["METEORS_JSON"]))
     if updated != original:
         path.write_text(updated, encoding="utf-8")
+    _, _, labels = read_labels(updated)
+    feed = {key: labels[key] for key in ("holidays", "meteors")}
+    Path("calendar-data.json").write_text(
+        json.dumps(feed, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
