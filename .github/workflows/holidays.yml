@@ -1,0 +1,73 @@
+name: 한국 공휴일 갱신
+
+on:
+  schedule:
+    - cron: '17 19 * * 0' # 매주 월요일 04:17 KST
+  workflow_dispatch:
+
+permissions: {}
+concurrency: weekly-kr-holidays
+
+jobs:
+  calculate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      holidays: ${{ steps.kr.outputs.holidays }}
+    steps:
+      # 매주 새로 받는 패키지에는 저장소 쓰기 권한을 주지 않는다.
+      - id: kr
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --only-binary=:all: --upgrade holidays
+          .venv/bin/python - <<'PY'
+          import json, os, holidays
+          data = {}
+          for year in range(2023, 2051):
+              kr = holidays.KR(years=year, language="ko")
+              data.update({d.isoformat(): name for d, name in kr.items() if d.year == year})
+          print(f"holidays {holidays.__version__}: {len(data)} dates")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("holidays=" + json.dumps(data, sort_keys=True), file=out)
+          PY
+
+  publish:
+    needs: calculate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 공휴일 검증과 반영
+        env:
+          HOLIDAYS_JSON: ${{ needs.calculate.outputs.holidays }}
+        run: python3 .github/update_holidays.py
+      - name: 변경된 경우에만 커밋하고 Pages 빌드 요청
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "공휴일 변경 없음"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m '대한민국 공휴일 갱신' -- index.html
+          git push origin HEAD:main
+          # GITHUB_TOKEN으로 푸시한 커밋은 브랜치 기반 Pages 빌드를 시작하지 않는다.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: 공개 페이지와 배포 파일 비교
+        run: |
+          for attempt in {1..20}; do
+            if curl -fsSL --max-time 12 "https://blingstarhamal.github.io/astro-calendar/?check=$GITHUB_RUN_ID-$attempt" -o "$RUNNER_TEMP/live.html" &&
+               cmp -s index.html "$RUNNER_TEMP/live.html"; then
+              echo "공개 페이지 일치"
+              exit 0
+            fi
+            sleep 12
+          done
+          echo "::error::공개 페이지와 index.html이 일치하지 않습니다."
+          exit 1
