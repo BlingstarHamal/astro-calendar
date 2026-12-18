@@ -9,7 +9,7 @@
 ## 관측 날짜 고르기
 
 1. 가운데 연월 양옆의 화살표로 한 달씩 넘기세요. **날짜 이동**에서 연도와 월을 함께 고르고 **이동**을 누르면 원하는 달로 바로 갑니다. **오늘**은 서울 기준 오늘 날짜로 돌아갑니다. 오른쪽 해·달 버튼으로 다크 모드와 라이트 모드를 전환할 수 있습니다.
-2. **이달의 천문 현상**에서 **전체**를 누르면 날짜순으로 펼쳐집니다. 날짜나 현상 이름을 누르면 그날 밤 관측 시간과 일출·일몰, 시민·천문박명, 월출·월몰, 달의 밝기와 거리, 해당 날짜의 천문 현상을 확인할 수 있습니다.
+2. 달력 위 **이달의 주요 천문 현상**을 좌우로 넘기면 날짜순으로 볼 수 있습니다. 날짜나 현상 이름을 누르면 그날 밤 관측 시간과 일출·일몰, 시민·천문박명, 월출·월몰, 달의 밝기와 거리, 해당 날짜의 천문 현상을 확인할 수 있습니다.
 3. **행성 시간표 ↓**를 누르면 수성부터 해왕성까지 지구를 제외한 일곱 행성의 관측 시간대와 가장 높이 보이는 시각·방향·고도가 나옵니다. 자정 이후의 관측은 다음 날짜의 새벽 시간표를 확인하세요.
 
 키보드로는 날짜에 초점을 두고 좌우 방향키로 하루씩, 위아래 방향키로 일주일씩 옮길 수 있습니다. Enter 또는 스페이스로 상세 화면을 열고 Esc로 닫습니다.
@@ -41,7 +41,7 @@
 | [Korean Lunar Calendar](https://github.com/usingsky/korean_lunar_calendar_js) 0.4.0 | 한국 음력·윤달·간지를 계산합니다. 양력 2050년 12월 31일까지 지원합니다. |
 | [국제유성기구(IMO) 2026 연감](https://www.imo.net/files/meteor-shower/cal2026.pdf) · [2027 연감](https://www.imo.net/files/data/calendar/cal2027.pdf) | 연감 표 5의 극대 태양 황경(J2000)과 ZHR을 사용합니다. 해당 연도 자료가 없으면 이전의 가장 최근 연감으로 계산해 ‘장기 추정’으로 표시합니다. 돌발 극대는 포함하지 않습니다. |
 | NASA GSFC [일식](https://eclipse.gsfc.nasa.gov/SEcat5/SE2001-2100.html) · [월식](https://eclipse.gsfc.nasa.gov/LEcat5/LE2001-2100.html) | Fred Espenak과 Jean Meeus의 예측 자료를 바탕으로 최대식 시각을 한국 시각으로 환산해 파일에 포함했습니다. |
-| [Google Noto Emoji 국기 자료](https://github.com/googlefonts/noto-emoji/tree/3f09871afd5de7289104b2feb6192f5c196af32a/third_party/region-flags) | 일식 관측 지역의 국기 16종을 PNG로 내장합니다. 해와 달 아이콘은 SVG로 표시합니다. |
+| [Flagpedia](https://flagpedia.net/download) · [Google Noto Emoji 국기 자료](https://github.com/googlefonts/noto-emoji/tree/3f09871afd5de7289104b2feb6192f5c196af32a/third_party/region-flags) | 국가·지역·국제기구 깃발 259종을 PNG로 내장하며 일월식 설명에 등장하는 국기를 표시합니다. 해와 달 아이콘은 SVG로 표시합니다. |
 | [Python holidays](https://holidays.readthedocs.io/en/latest/) | 대한민국 규칙으로 공휴일과 대체공휴일을 계산합니다. 임시공휴일이나 법령 변경은 라이브러리 반영 시점에 따라 늦어질 수 있습니다. |
 
 새벽 천문박명 시작은 `first_light`, 저녁 천문박명 종료는 `last_light`를 사용합니다. 시민박명 시각은 `dawn`과 `dusk`입니다. 밤 관측 시간은 그날 저녁부터 **다음 날** 새벽까지 이어집니다. 월말에는 다음 날의 천문박명 시작과 일출 두 시각만 내장 Astronomy Engine으로 계산합니다. 다음 달 자료를 추가 요청하지 않으며 API 시각과 몇 분 차이가 날 수 있습니다.
