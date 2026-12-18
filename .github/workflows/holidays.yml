@@ -1,4 +1,4 @@
-name: 한국 공휴일 갱신
+name: 한국 공휴일 및 유성우 갱신
 
 on:
   schedule:
@@ -10,12 +10,25 @@ concurrency: weekly-kr-holidays
 
 jobs:
   calculate:
+    permissions:
+      contents: read
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       holidays: ${{ steps.kr.outputs.holidays }}
+      meteors: ${{ steps.imo.outputs.meteors }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: IMO 올해와 내년 유성우 예보 확인
+        id: imo
+        run: |
+          if ! command -v pdftotext; then
+            sudo apt-get update -qq && sudo apt-get install -y poppler-utils
+          fi
+          python3 .github/meteors.py
       # 매주 새로 받는 패키지에는 저장소 쓰기 권한을 주지 않는다.
       - id: kr
         run: |
@@ -41,21 +54,22 @@ jobs:
       pages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: 공휴일 검증과 반영
+      - name: 공휴일 및 유성우 검증과 반영
         env:
           HOLIDAYS_JSON: ${{ needs.calculate.outputs.holidays }}
+          METEORS_JSON: ${{ needs.calculate.outputs.meteors }}
         run: python3 .github/update_holidays.py
       - name: 변경된 경우에만 커밋하고 Pages 빌드 요청
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if git diff --quiet -- index.html; then
-            echo "공휴일 변경 없음"
+            echo "공휴일 및 유성우 변경 없음"
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m '대한민국 공휴일 갱신' -- index.html
+          git commit -m '달력 자료 갱신 (공휴일 및 유성우)' -- index.html
           git push origin HEAD:main
           # GITHUB_TOKEN으로 푸시한 커밋은 브랜치 기반 Pages 빌드를 시작하지 않는다.
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

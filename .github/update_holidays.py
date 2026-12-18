@@ -1,9 +1,10 @@
-"""공개 달력 안의 공휴일만 교체한다. 이 단계에서는 외부 패키지를 실행하지 않는다."""
+"""공개 달력의 공휴일과 유성우 자료를 검증하고 교체한다."""
 
 import json
 import os
 from datetime import date
 from pathlib import Path
+from meteors import validate as validate_meteors
 
 
 def validate(previous, current):
@@ -29,7 +30,7 @@ def validate(previous, current):
             raise ValueError(f"{holiday} 음력 날짜 확인 필요")
 
 
-def update(html, current):
+def update(html, current, forecasts):
     marker = '<script id="calendarLabels" type="application/json">'
     if html.count(marker) != 1:
         raise ValueError("calendarLabels 위치 확인 필요")
@@ -38,8 +39,15 @@ def update(html, current):
     labels = json.loads(html[start:end])
     previous = labels["holidays"]
     validate(previous, current)
-    if previous == current:
+    for year, rows in forecasts.items():
+        if not (year.isascii() and year.isdigit() and len(year) == 4 and 2023 <= int(year) <= 2050):
+            raise ValueError("유성우 연도 범위 오류")
+        validate_meteors(rows)
+    changed_years = [y for y, rows in forecasts.items() if labels["meteors"].get(y) != rows]
+    if previous == current and not changed_years:
         return html
+    labels["meteors"].update(forecasts)
+    print("유성우 변경 연도:", ", ".join(changed_years))
     changed = [d for d in previous.keys() | current.keys() if previous.get(d) != current.get(d)]
     print("변경 날짜:", ", ".join(sorted(changed)))
     labels["holidays"] = dict(sorted(current.items()))
@@ -51,6 +59,6 @@ def update(html, current):
 if __name__ == "__main__":
     path = Path("index.html")
     original = path.read_text(encoding="utf-8")
-    updated = update(original, json.loads(os.environ["HOLIDAYS_JSON"]))
+    updated = update(original, json.loads(os.environ["HOLIDAYS_JSON"]), json.loads(os.environ["METEORS_JSON"]))
     if updated != original:
         path.write_text(updated, encoding="utf-8")
