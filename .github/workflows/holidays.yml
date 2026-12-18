@@ -14,15 +14,22 @@ jobs:
       contents: read
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       holidays: ${{ steps.kr.outputs.holidays }}
       version: ${{ steps.kr.outputs.version }}
       meteors: ${{ steps.imo.outputs.meteors }}
+      visibility: ${{ steps.eclipse.outputs.visibility }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: NASA 일월식과 육지 경계로 국가별 관측 단계 재계산
+        id: eclipse
+        run: |
+          python3 -m venv .sky
+          .sky/bin/python -m pip install --only-binary=:all: numpy==2.2.6 shapely==2.1.2 pyshp==2.3.1 skyfield==1.53 skyfield-data==7.0.0
+          .sky/bin/python .github/visibility.py
       - name: IMO 올해와 내년 유성우 예보 확인
         id: imo
         run: |
@@ -56,8 +63,9 @@ jobs:
       pages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: 공휴일 및 유성우 검증과 반영
+      - name: 공휴일·유성우·일월식 검증과 반영
         env:
+          VISIBILITY_JSON: ${{ needs.calculate.outputs.visibility }}
           HOLIDAYS_JSON: ${{ needs.calculate.outputs.holidays }}
           METEORS_JSON: ${{ needs.calculate.outputs.meteors }}
         run: python3 .github/update_holidays.py
@@ -68,10 +76,10 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add index.html calendar-data.json
           if git diff --cached --quiet; then
-            echo "공휴일 및 유성우 변경 없음"
+            echo "공휴일·유성우·일월식 변경 없음"
             exit 0
           fi
-          git commit -m '달력 자료 갱신 (공휴일 및 유성우)' -- index.html calendar-data.json
+          git commit -m '달력 자료 갱신 (공휴일·유성우·일월식)' -- index.html calendar-data.json
           git push origin HEAD:main
           echo "changed=true" >> "$GITHUB_OUTPUT"
       - name: 변경된 달력 Pages 빌드 요청
@@ -116,6 +124,7 @@ jobs:
           record = {
               "checked_on_kst": today,
               "holidays_version": os.environ["HOLIDAYS_VERSION"],
+              "eclipse_dates": len(feed["visibility"]),
               "holiday_dates": len(feed["holidays"]),
               "imo_verified_years": sorted(json.loads(os.environ["METEORS_JSON"])),
               "imo_included_years": sorted(feed["meteors"]),
