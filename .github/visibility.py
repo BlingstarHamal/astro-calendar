@@ -1,4 +1,6 @@
 """Estimate eclipse phases visible on land. Run only in the read-only calculation job."""
+import base64
+import gzip
 import json
 import os
 import re
@@ -15,6 +17,8 @@ import shapely
 from shapely.geometry import shape
 from skyfield.api import Loader
 
+import korea
+
 NASA = 'https://eclipse.gsfc.nasa.gov/'
 LAND = 'https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_0_map_units.zip'
 RATIO = 0.99664719  # WGS84 polar / equatorial radius
@@ -22,9 +26,9 @@ CODES = {'KNX': 'KR', 'KNZ': 'KP', 'SOL': 'SO', 'CYN': 'CY', 'NJM': 'SJ',
          **dict.fromkeys('JQI DQI FQI HQI WQI MQI BQI LQI KQI'.split(), 'UM')}
 
 
-def fetch(url, path):
+def fetch(url, path, limit=20_000_000):
     subprocess.run(['curl', '--proto', '=https', '-fsSL', '--retry', '2', '--max-time', '30',
-                    '--max-filesize', '20000000', url, '-o', str(path)], check=True)
+                    '--max-filesize', str(limit), url, '-o', str(path)], check=True)
 
 
 def catalog(folder):
@@ -74,7 +78,7 @@ def land_points(path):
     return codes, index, lon, np.cos(u), RATIO * np.sin(u)
 
 
-def solar(path, lon, c, s):
+def elements(path):
     text = path.read_text()
     if re.sub(r'\s+', '', text.split('Polynomial Besselian Elements for:')[1])[:9] != path.name[2:11]:
         raise ValueError(path)
@@ -87,6 +91,12 @@ def solar(path, lon, c, s):
     a[:, [2, 5]] = np.radians(a[:, [2, 5]])
     a[0, 5] -= np.radians(.00417807 * delta)
 
+    origin = datetime.strptime(re.search(r'Elements for: +([0-9]+ [A-Za-z]+ +[0-9]+ +[0-9]+):', text)[1],
+                               '%Y %b %d %H')
+    return origin, delta, f1, f2, a
+
+
+def solar(a, f1, f2, lon, c, s):
     def poly(i, t):
         return a[0,i] + t*(a[1,i] + t*(a[2,i] + t*a[3,i]))
 
@@ -149,18 +159,21 @@ def calculate(folder, events):
     loader = Loader(str(files('skyfield_data') / 'data'))
     ts, eph = loader.timescale(builtin=True), loader('de421.bsp')
     print(len(codes), 'regions,', len(index), 'land samples', flush=True)
-    data = {}
+    data, local = {}, {}
     for date, (td, delta, source) in sorted(events.items()):
         if isinstance(source, str):
-            levels = solar(folder / source, *points)
+            origin, dt, f1, f2, a = elements(folder / source)
+            local[date] = korea.sun_elements(date, origin, dt, f1, f2, a)
+            levels = solar(a, f1, f2, *points)
             names = ('partial', 'annular', 'total')
         else:
+            local[date] = korea.moon_elements(ts, eph, td, delta, source)
             levels = lunar(ts, eph, td, delta, source, *points)
             names = ('penumbral', 'partial', 'total')
         best = np.zeros(len(codes), dtype='uint8')
         np.maximum.at(best, index, levels)
         data[date] = {name: codes[best == i].tolist() for i, name in enumerate(names, 1) if i in best}
-    return data
+    return data, local
 
 
 def refresh(folder):
@@ -171,11 +184,20 @@ def refresh(folder):
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(lambda name: fetch(NASA+'SEbeselm/SEbeselm2001/'+name, folder/name),
                       (s for _, _, s in events.values() if isinstance(s, str))))
-    return calculate(folder, events)
+    domestic = korea.latest_map(folder, fetch)
+    data, domestic['events'] = calculate(folder, events)
+    return data, domestic
 
 
 if __name__ == '__main__':
     with TemporaryDirectory() as tmp:
-        data = refresh(Path(tmp))
+        data, domestic = refresh(Path(tmp))
+    # Limit each value to less than Linux's single-environment-variable limit.
+    raw = json.dumps(domestic, separators=(',', ':'), ensure_ascii=False).encode()
+    encoded = base64.b64encode(gzip.compress(raw, mtime=0)).decode()
+    if len(encoded) > 240000:
+        raise ValueError('Domestic map too large')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+        print('korea1=' + encoded[:120000], file=out)
+        print('korea2=' + encoded[120000:], file=out)
         print('visibility=' + json.dumps(data, separators=(',', ':')), file=out)

@@ -1,9 +1,13 @@
 """공개 달력의 공휴일·유성우·일월식 자료를 검증하고 교체한다."""
 
+import base64
+import gzip
+import io
 import json
 import os
 from datetime import date
 from pathlib import Path
+from korea_check import validate_korea
 from meteors import validate as validate_meteors
 
 
@@ -63,7 +67,7 @@ def check_regions(labels, visibility):
         raise ValueError("기준 일식 경로 불일치")
 
 
-def update(html, current, forecasts, visibility):
+def update(html, current, forecasts, visibility, domestic):
     start, end, labels = read_labels(html)
     previous = labels["holidays"]
     validate(previous, current)
@@ -73,9 +77,13 @@ def update(html, current, forecasts, visibility):
         validate_meteors(rows)
     changed_years = [y for y, rows in forecasts.items() if labels["meteors"].get(y) != rows]
     check_regions(labels, visibility)
+    validate_korea(domestic, labels["eclipses"])
+    if domestic["version"] < labels["korea"]["version"]:
+        raise ValueError("이전 경계 자료로 변경 불가")
     print("일월식 125건 검증, 변경", sum(labels["visibility"][d] != v for d, v in visibility.items()))
-    if previous == current and not changed_years and visibility == labels["visibility"]:
+    if previous == current and not changed_years and visibility == labels["visibility"] and domestic == labels["korea"]:
         return html
+    labels["korea"] = domestic
     labels["visibility"] = visibility
     labels["meteors"].update(forecasts)
     print("유성우 변경 연도:", ", ".join(changed_years))
@@ -90,11 +98,16 @@ def update(html, current, forecasts, visibility):
 if __name__ == "__main__":
     path = Path("index.html")
     original = path.read_text(encoding="utf-8")
+    packed = base64.b64decode(os.environ["KOREA_1"] + os.environ["KOREA_2"], validate=True)
+    with gzip.GzipFile(fileobj=io.BytesIO(packed)) as stream:
+        raw = stream.read(600001)
+    if len(raw) > 600000:
+        raise ValueError("국내 자료 크기 초과")
     updated = update(original, json.loads(os.environ["HOLIDAYS_JSON"]), json.loads(os.environ["METEORS_JSON"]),
-                     json.loads(os.environ["VISIBILITY_JSON"]))
+                     json.loads(os.environ["VISIBILITY_JSON"]), json.loads(raw))
     if updated != original:
         path.write_text(updated, encoding="utf-8")
     _, _, labels = read_labels(updated)
-    feed = {key: labels[key] for key in ("holidays", "meteors", "visibility")}
+    feed = {key: labels[key] for key in ("holidays", "meteors", "visibility", "korea")}
     Path("calendar-data.json").write_text(
         json.dumps(feed, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")

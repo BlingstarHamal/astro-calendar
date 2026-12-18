@@ -20,11 +20,13 @@ jobs:
       version: ${{ steps.kr.outputs.version }}
       meteors: ${{ steps.imo.outputs.meteors }}
       visibility: ${{ steps.eclipse.outputs.visibility }}
+      korea1: ${{ steps.eclipse.outputs.korea1 }}
+      korea2: ${{ steps.eclipse.outputs.korea2 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: NASA 일월식과 육지 경계로 국가별 관측 단계 재계산
+      - name: NASA 일월식과 국내 행정경계 갱신 및 관측 단계 계산
         id: eclipse
         run: |
           python3 -m venv .sky
@@ -65,6 +67,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 공휴일·유성우·일월식 검증과 반영
         env:
+          KOREA_1: ${{ needs.calculate.outputs.korea1 }}
+          KOREA_2: ${{ needs.calculate.outputs.korea2 }}
           VISIBILITY_JSON: ${{ needs.calculate.outputs.visibility }}
           HOLIDAYS_JSON: ${{ needs.calculate.outputs.holidays }}
           METEORS_JSON: ${{ needs.calculate.outputs.meteors }}
@@ -124,6 +128,8 @@ jobs:
           record = {
               "checked_on_kst": today,
               "holidays_version": os.environ["HOLIDAYS_VERSION"],
+              "korea_boundary": feed["korea"]["version"],
+              "korea_districts": len(feed["korea"]["regions"]),
               "eclipse_dates": len(feed["visibility"]),
               "holiday_dates": len(feed["holidays"]),
               "imo_verified_years": sorted(json.loads(os.environ["METEORS_JSON"])),
